@@ -305,8 +305,15 @@ const poste=(c,b,h)=>api(c,{method:'POST',body:JSON.stringify(b),headers:{Prefer
 // Lecture : toutes les rubriques en un passage, relue régulièrement
 let D={},statut={admin:false,membre:false},ecoutes=[],vue={},enCours=null,encore=false;
 const objet=l=>({...l.v,...(l.par?{par:l.par}:{}),...(l.col==='duos'?{filleul:l.par,parrain:l.autre}:{})});
+// Une ligne mal formée est ignorée : elle ne doit jamais bloquer l'affichage des autres
+const JJ=/^\d{4}-\d\d-\d\d$/,T=x=>typeof x==='string',FORME={rdv:v=>JJ.test(v.debut)&&T(v.heure)&&['0','7','14','m'].includes(v.rythme)&&(!v.annulees||Array.isArray(v.annulees)),infos:v=>JJ.test(v.debut)&&JJ.test(v.verif)&&(!v.fin||JJ.test(v.fin))&&T(v.url),pratique:v=>JJ.test(v.verif)&&T(v.url),photos:v=>T(v.asset),commerces:v=>!v.verif||JJ.test(v.verif),duos:v=>T(v.etat)&&(v.etat!=='accepté'||JJ.test(v.debut))&&(!v.rv||JJ.test(v.rv.date))&&(!v.etapes||Array.isArray(v.etapes)),inscrits:v=>JJ.test(v.date),revoir:v=>JJ.test(v.date)};
+const saine=l=>{const v=l.v;return !!v&&['titre','texte','nom','cat','type','lieu','adresse','secteur','langues','motif','source'].every(k=>v[k]==null||T(v[k]))&&(!['commerces','questions','objets','rdv','infos','pratique'].includes(l.col)||T(v.titre))&&(!FORME[l.col]||FORME[l.col](v))};
 const lireTout=async()=>{const L=[];for(let i=0;;i+=1000){const p=await api('fiches?select=col,id,par,autre,v&order=col,id&limit=1000&offset='+i);L.push(...p);if(p.length<1000)break}
- const N={};for(const l of L)(N[l.col]=N[l.col]||{})[l.id]=objet(l);
+ const N={};for(const l of L)if(saine(l))(N[l.col]=N[l.col]||{})[l.id]=objet(l);
+ if(ses&&(statut.membre||statut.admin)){const t=await poste('rpc/totaux',{},{Prefer:''}),faux=(c,i,v)=>(N[c]=N[c]||{})['+'+i]={...v,par:'-'};
+  for(const x of t.inscrits||[])for(let i=0;i<x.n;i++)faux('inscrits',x.rdv+'_'+x.jour+'_'+i,{rdv:x.rdv,date:x.jour,cree:x.le?.[i]||0});
+  for(const x of t.coucous||[])for(let i=0;i<x.n;i++)faux('coucous',x.sur+'_'+i,{sur:x.sur,cree:x.le?.[i]||0});
+  for(const x of t.envies||[])for(let i=0;i<x.n;i++)faux('envies',x.envie+'_'+i,{envies:[x.envie],moments:[0,1,2].filter(m=>i<x.m[m])})}
  if(ses&&N.revoir)for(const x of await poste('rpc/revoir_oui',{},{Prefer:''}))for(let i=1;i<x.oui;i++)N.revoir[`+${x.rdv}_${x.jour}_${i}`]={rdv:x.rdv,date:x.jour,oui:true,par:'-'};
  D=N};
 const dire=()=>{for(const e of ecoutes){const v=JSON.stringify(D[e.c]||{});if(e.v!==v){e.v=v;e.f()}}};
@@ -322,7 +329,7 @@ const oter=async(c,i)=>{const r=await api(`fiches?col=eq.${c}&id=eq.${encodeURIC
 // Parcours : dans le téléphone tant qu'on n'a pas de compte, puis dans le compte
 const parcours={get:async()=>{if(!ses){const v=lire(PAR);return{exists:!!v,data:()=>v}}const r=await api('parcours?select=v');if(r.length)return{exists:true,data:()=>r[0].v};const v=lire(PAR);return{exists:!!v,data:()=>v}},
  set:async v=>{if(!ses)return ecrire(PAR,v);await poste('parcours?on_conflict=uid',{uid:ses.id,v},{Prefer:'resolution=merge-duplicates,return=minimal'});ecrire(PAR,null)},
- delete:async()=>{ecrire(PAR,null);if(ses)await api('parcours?uid=eq.'+ses.id,{method:'DELETE'})}};
+ delete:async()=>{ecrire(PAR,null);if(ses){await api('parcours?uid=eq.'+ses.id,{method:'DELETE'});if(statut.membre)await poste('rpc/choisir_pseudo',{p:null})}}};
 const db={doc:p=>{if(p.startsWith('data/users/'))return parcours;const[c,i]=p.split('/');return{get:async()=>un(c,i),set:v=>poser(c,i,v),delete:()=>oter(c,i),onSnapshot:(f,ko)=>suivre(c,()=>f(un(c,i)),ko)}},
  collection:c=>({onSnapshot:(f,ko)=>suivre(c,()=>f({docs:Object.keys(D[c]||{}).map(i=>un(c,i))}),ko)})};
 const photos={upload:async b=>{const id=crypto.randomUUID()+'.jpg',r=await appel('/storage/v1/object/photos/'+id,{method:'POST',body:b,headers:{'Content-Type':'image/jpeg'}},await jeton());if(!r.ok)throw Error("La photo n'a pas pu être envoyée.");return{id}},delete:async id=>{await appel('/storage/v1/object/photos/'+encodeURIComponent(id),{method:'DELETE'},await jeton())}};
@@ -330,7 +337,9 @@ self.HL_PHOTO=URL0+'/storage/v1/object/public/photos/';
 const premier=(async()=>{if(ses&&!await jeton())return;if(ses)statut=await poste('rpc/mon_statut',{},{Prefer:''});await lireTout()})();premier.then(()=>compte(),()=>compte());
 self.claude={use:async n=>n==='db'?db:n==='assets'?photos:n==='user'?{id:async()=>{await premier.catch(()=>{});return ses?ses.id:'visiteur'},isOwner:async()=>{await premier.catch(()=>{});return statut.admin}}:null};
 // Entrée : la case « 18 ans et règles » est enregistrée par la base
-self.HL_ENTRER=async()=>{if(!statut.membre){try{await poste('membres',{majeur:true})}catch(e){if(/invitation/.test(e.message))throw Error('Cette invitation n’est plus valable ou toutes ses places sont prises. Écrivez à contact@humanlink.app.');if(!/duplicate/.test(e.message))throw e}ecrire('hl-invitation',null);statut=await poste('rpc/mon_statut',{},{Prefer:''});if(!statut.membre)throw Error('Votre compte est suspendu. Écrivez à contact@humanlink.app.');await relire();compte()}};
+const clair=t=>Object.assign(Error(t),{clair:true});
+self.HL_PSEUDO=async p=>{try{return await poste('rpc/choisir_pseudo',{p},{Prefer:''})}catch(e){if(/déjà pris/.test(e.message))throw clair('Ce pseudonyme est déjà pris. Essayez-en un autre, par exemple avec votre secteur.');if(/réservé/.test(e.message))throw clair('Ce pseudonyme est réservé. Choisissez-en un autre.');if(/invalide/.test(e.message))throw clair('Utilisez au moins deux lettres ou chiffres.');throw e}};
+self.HL_ENTRER=async nom=>{if(!statut.membre){try{await poste('membres',{majeur:true})}catch(e){if(/invitation/.test(e.message))throw clair('Cette invitation n’est plus valable ou toutes ses places sont prises. Écrivez à contact@humanlink.app.');if(!/duplicate/.test(e.message))throw e}ecrire('hl-invitation',null);statut=await poste('rpc/mon_statut',{},{Prefer:''});if(!statut.membre)throw clair('Votre compte est suspendu. Écrivez à contact@humanlink.app.');}const ok=await self.HL_PSEUDO(nom);await relire();compte();return ok};
 setInterval(()=>{if(!document.hidden)premier.then(relire).catch(()=>{})},45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)premier.then(relire).catch(()=>{})});
 
 // Écrans
@@ -638,7 +647,7 @@ function majCarte(l,cle){const on=carte.on&&state.pratique==='ok';$('#w-carte').
  carte.src=cle===''?[]:lieux(l).concat(selT.includes('Commerces et marchés')||cle[0]==='?'?data.commerces.filter(c=>cle[0]!=='?'||hit(c,cle.slice(1))).map(c=>({id:'',titre:c.cat,cat:'Commerces et marchés',nom:c.titre,adresse:c.adresse||''})):[]);
  if(!carte.fini&&!carte.travail){if(state.commerces==='wait')return;placer()}
  montrer();if(carte.cle!==cle){carte.cle=cle;carte.choix=null;cadrer();dessine();const u=selT.length&&$(`[data-puce="${num(selT.at(-1))}"]`);if(u)$('#puces').scrollTo({left:u.offsetLeft-$('#puces').clientWidth/2+u.offsetWidth/2-52})}}
-function draw(){photos();gestion();social();profil();histoire();
+function draw(){for(const f of[photos,gestion,social,profil,histoire])try{f()}catch(e){console.error(e)}
  const nb=(c,n,un,pl,no)=>state[c]!=='ok'?'…':n?n+' '+(n>1?pl:un):no,iw=infosWk(),ob=data.objets.filter(x=>STEP(x)==='Disponible'&&!old(x)).length;
  const nr=data.referents.length;$('#nref').textContent=nr?nr+(nr>1?' voisins se proposent.':' voisin se propose.'):'';
  $('#tiles').vue=[['fil','bulle','Le fil',nb('messages',data.messages.length,'message','messages','Dites bonjour')],['rencontres','cafe','Sortir',nb('rdv',aVenir().length,'sortie','sorties','Vos envies')],['objets','cadeau','Donner, prêter',nb('objets',ob,'annonce','annonces','Lancez-vous')]].map(([h,k,t,n])=>`<a href="#${h}">${t}<small>${n}</small>${pic(k)}</a>`).join('');$('#w-now').hidden=state.infos==='ok'&&!iw.length;
@@ -682,7 +691,7 @@ function named(fn){if(me.nom&&me.regles)return fn();if(!meReady)return flash('Ch
 const vals=f=>Object.fromEntries([...f.elements].filter(e=>e.name).map(e=>[e.name,e.type==='checkbox'?e.checked:e.value.trim()]));
 document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target,d=f.closest('dialog'),v=vals(f),err=f.querySelector('.err'),b=f.querySelector('.p'),j=job;err.textContent='';
  const c=d.id.slice(2);
- if(c==='nom'){b.disabled=true;err.textContent='';try{await self.HL_ENTRER()}catch(e){return err.textContent=/suspendu|invitation/.test(e.message)?e.message:'La connexion a échoué. Réessayez.'}finally{b.disabled=false}me.nom=v.nom;me.regles=today();saveMe();d.close();const fn=after;after=null;fn?.();return}
+ if(c==='nom'){b.disabled=true;err.textContent='';try{v.nom=await self.HL_ENTRER(v.nom)}catch(e){return err.textContent=e.clair?e.message:'La connexion a échoué. Réessayez.'}finally{b.disabled=false}me.nom=v.nom;me.regles=today();saveMe();d.close();const fn=after;after=null;fn?.();return}
  if(v.fin&&v.fin<v.debut)return err.textContent='La date de fin précède le début.';
  if(v.verif&&v.verif>today())return err.textContent='La date de vérification ne peut pas être future.';
  if(c==='objets'&&pret(v.type)&&!v.duree)return err.textContent='Indiquez la durée souhaitée du prêt.';
@@ -691,8 +700,8 @@ document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
  else if(c==='signal')await envoyer({t:'signal',c:j.c2,cible:j.id,motif:v.motif,texte:v.texte});
  else if(c==='effacer')await effacer();
  else if(c==='duo'){if(v.date<today()){err.textContent='Choisissez une date à venir.';return}await save('duos',{...find('duos',j.id),rv:{date:v.date,heure:v.heure,lieu:v.lieu,de:uid,ok:false},maj:Date.now(),majPar:uid})}
- else if(c==='voisins'){const{montrer,nom,...w}=v,m=data.voisins.find(mine),chg=nom!==me.nom;me.nom=nom;me.fiche=w;saveMe();if(montrer)await save('voisins',{id:key(uid),par:uid,nom,...w,cree:m?.cree||Date.now()});else if(m)await del('voisins',m.id);
-  if(chg){for(const x of['messages','questions','objets','rdv','referents','reponses','envies'])for(const o of data[x].filter(mine))await save(x,{...o,nom});for(const d of data.duos.filter(dansDuo))await save('duos',{...d,[d.filleul===uid?'nomF':'nomP']:nom})}}
+ else if(c==='voisins'){const{montrer,...w}=v,m=data.voisins.find(mine),nom=w.nom===me.nom?me.nom:await self.HL_PSEUDO(w.nom);delete w.nom;me.nom=nom;me.fiche=w;saveMe();if(montrer)await save('voisins',{id:key(uid),par:uid,nom,...w,cree:m?.cree||Date.now()});else if(m)await del('voisins',m.id);
+  }
  else if(RELU.includes(c)&&!owner){const{pub,...w}=v;await envoyer({t:'propose',c,d:w})}
  else if(c==='photos'){const perso=v.licence==='Photo personnelle';if(!perso&&(!v.auteur||!v.lien)){err.textContent="Indiquez l'auteur et la page d'origine de cette photo.";return}
   const f0=$('#h-file').files[0],a=await assets.upload(await shrink(f0));await save('photos',{id:newId(),titre:v.titre,lieu:v.lieu,licence:v.licence,auteur:v.auteur,lien:v.lien,asset:a.id,cree:Date.now()})}
@@ -702,7 +711,7 @@ document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.tar
  else if(c==='propositions'){const{ok,...w}=v;await save(c,{id:uid,...w,statut:'en attente',envoye:today()})}
  else if(c==='rep')await save('reponses',{id:newId(),sur:j.id,texte:v.texte,par:uid,nom:me.nom,cree:Date.now()});
  else{const prev=j.id?find(c,j.id):null,o={...(prev||{id:c==='referents'?'v-'+key(uid):newId(),cree:Date.now()}),...v,par:uid,nom:me.nom};delete o.ok;if(c==='rdv'&&j.suite)o.suite=j.suite;if(c==='infos'){o.statut=v.pub?'publié':prev?.statut==='archivé'?'archivé':'brouillon';delete o.pub;if(!v.pub)showAll=true}if(c==='rdv'&&prev&&prev.debut!==o.debut)o.annulees=[];await save(c,o)}
- f.reset();d.dataset.edit='';d.close();flash(c==='sur'?'Supprimé.':c==='signal'?'Signalement envoyé au gestionnaire.':c==='effacer'?'Vos données ont été supprimées.':RELU.includes(c)&&!owner?'Envoyé, en attente de relecture.':j?.direct?'Commerce enregistré et affiché.':c==='propositions'?'Envoyé, en attente de relecture.':'Enregistré.');draw();if(j?.direct&&ev.submitter?.value==='more')openShop(null,true)}catch(e){err.textContent=c==='photos'&&e?.message?e.message:"L'enregistrement a échoué. Vérifiez votre accès, puis réessayez."}finally{b.disabled=false}});
+ f.reset();d.dataset.edit='';d.close();flash(c==='sur'?'Supprimé.':c==='signal'?'Signalement envoyé au gestionnaire.':c==='effacer'?'Vos données ont été supprimées.':RELU.includes(c)&&!owner?'Envoyé, en attente de relecture.':j?.direct?'Commerce enregistré et affiché.':c==='propositions'?'Envoyé, en attente de relecture.':'Enregistré.');draw();if(j?.direct&&ev.submitter?.value==='more')openShop(null,true)}catch(e){err.textContent=(c==='photos'||e?.clair)&&e?.message?e.message:"L'enregistrement a échoué. Vérifiez votre accès, puis réessayez."}finally{b.disabled=false}});
 const MES=['reponses','inscrits','objets','questions','rdv','referents','messages','coucous','envies','voisins','revoir'];
 async function effacer(){for(const c of MES){if(state[c]!=='ok')throw Error();for(const o of data[c].filter(mine))await del(c,o.id)}for(const d of data.duos.filter(dansDuo))await del('duos',d.id);for(const c of['propositions','envois'])if(find(c,uid))await del(c,uid);if(db){await q;await db.doc(mePath()).delete()}me={checked:[],arrivee:'',nom:'',profil:[],fiche:{},visites:[]};journey()}
 async function traiter(act,i){if(act==='e-del'){await del(i.c,i.cible);await decide(i.id,'supprimé')}else if(act==='e-class')await decide(i.id,'classé');else if(act==='e-no')await decide(i.id,'non retenue');
