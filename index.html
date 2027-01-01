@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>HumanLinks Saint-Ouen</title>
 <meta name="description" content="HumanLinks, l'application de quartier de Saint-Ouen-sur-Seine : infos pratiques, agenda, entraide et sorties entre voisins.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'unsafe-inline';style-src 'unsafe-inline';font-src data:;img-src 'self' data: blob: https://upload.wikimedia.org https://ezwzpzajgrvkujzsywye.supabase.co;connect-src 'self' https://ezwzpzajgrvkujzsywye.supabase.co https://data.geopf.fr;base-uri 'none';form-action 'self';object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'unsafe-inline';style-src 'unsafe-inline';font-src data:;img-src 'self' data: blob: https://upload.wikimedia.org https://ezwzpzajgrvkujzsywye.supabase.co;connect-src 'self' https://ezwzpzajgrvkujzsywye.supabase.co;base-uri 'none';form-action 'self';object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin"><meta name="apple-mobile-web-app-title" content="HumanLinks">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -184,7 +184,7 @@ input[type=date]{background:var(--sand);border:0;border-radius:12px;min-height:4
  <h2>Pourquoi et pendant combien de temps</h2><ul><li><b>Votre compte et vos publications :</b> ils servent à vous fournir le service que vous demandez en vous inscrivant. Ils sont gardés jusqu'à ce que vous les supprimiez.</li><li><b>Les signalements :</b> ils servent à protéger les membres, dans l'intérêt légitime de tous.</li><li><b>Seul votre e-mail est obligatoire</b> pour entrer, avec un pseudonyme et la confirmation de vos 18 ans. Le reste est facultatif.</li><li><b>À la fin de l'essai :</b> si HumanLinks s'arrête, vous êtes prévenu et les données sont effacées dans les 30 jours.</li></ul>
  <p>Vos données ne sont ni vendues, ni utilisées pour de la publicité. Aucune mesure d'audience n'est installée.</p>
  <h2>Qui les reçoit ?</h2><ul><li><b>Supabase</b> enregistre les comptes et les données, sur des serveurs situés à Paris.</li><li><b>IONOS</b> envoie les e-mails contenant votre code.</li><li><b>GitHub</b> affiche les pages, et <b>Wikimedia</b> certaines photos. Ils reçoivent les données techniques de toute visite, comme l'adresse IP, et peuvent les traiter aux États-Unis.</li></ul>
- <p>Le fond de carte de l'IGN est enregistré avec la page. Si l'adresse d'un lieu n'est pas encore placée, votre téléphone demande sa position à l'IGN : il reçoit alors l'adresse du lieu et votre adresse IP, jamais votre position.</p>
+ <p>Le fond de carte de l'IGN est enregistré avec la page : votre téléphone n'envoie rien à l'IGN.</p>
  <h2>Vos droits</h2><p>Vous pouvez consulter, corriger, récupérer ou supprimer vos données, limiter leur usage ou vous y opposer. Les boutons ci-dessous et <a href="#profil">Mon profil</a> permettent de le faire seul. Sinon, écrivez à l'adresse ci-dessus : vous aurez une réponse en un mois au plus. Vous pouvez aussi adresser une réclamation à la <a href="https://www.cnil.fr/fr/plaintes">CNIL</a>.</p>
  <p>Pour effacer aussi votre e-mail, supprimez votre compte dans <a href="#profil">Mon profil</a>.</p>
  <div class="row" style="margin-top:16px"><button data-act="mesdonnees">Copier mes données</button><button class="d" data-act="effacer">Supprimer mes données</button></div>
@@ -339,6 +339,7 @@ self.claude={use:async n=>n==='db'?db:n==='assets'?photos:n==='user'?{id:async()
 // Entrée : la case « 18 ans et règles » est enregistrée par la base
 const clair=t=>Object.assign(Error(t),{clair:true});
 self.HL_PSEUDO=async p=>{try{return await poste('rpc/choisir_pseudo',{p},{Prefer:''})}catch(e){if(/déjà pris/.test(e.message))throw clair('Ce pseudonyme est déjà pris. Essayez-en un autre, par exemple avec votre secteur.');if(/réservé/.test(e.message))throw clair('Ce pseudonyme est réservé. Choisissez-en un autre.');if(/invalide/.test(e.message))throw clair('Utilisez au moins deux lettres ou chiffres.');throw e}};
+self.HL_MARQUER=async(i,champ,oui)=>{await poste('rpc/marquer',{i,champ,oui});await relire()};
 self.HL_ENTRER=async nom=>{if(!statut.membre){try{await poste('membres',{majeur:true})}catch(e){if(/invitation/.test(e.message))throw clair('Cette invitation n’est plus valable ou toutes ses places sont prises. Écrivez à contact@humanlink.app.');if(!/duplicate/.test(e.message))throw e}ecrire('hl-invitation',null);statut=await poste('rpc/mon_statut',{},{Prefer:''});if(!statut.membre)throw clair('Votre compte est suspendu. Écrivez à contact@humanlink.app.');}const ok=await self.HL_PSEUDO(nom);await relire();compte();return ok};
 setInterval(()=>{if(!document.hidden)premier.then(relire).catch(()=>{})},45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)premier.then(relire).catch(()=>{})});
 
@@ -467,7 +468,7 @@ function toggle(id){if(!meReady)return;me.checked=me.checked.includes(id)?me.che
 Object.defineProperty(Element.prototype,'vue',{set(h){if(this._h!==h){this._h=h;this.innerHTML=h}}});
 const btn=(t,act,c,o,k='')=>`<button class="${k}" data-act="${act}" data-c="${c}" data-id="${E(o.id)}">${t}</button>`;
 const sg=(c,o)=>owner||mine(o)?'':btn('Signaler','signal',c,o,'sg');
-const own=(c,o,edit=true)=>can(o)?(edit&&mine(o)?btn('Modifier','edit',c,o):'')+btn('Supprimer','ask',c,o,'d'):sg(c,o);
+const own=(c,o,edit=true)=>can(o)?(edit&&(mine(o)||owner&&RELU.includes(c))?btn('Modifier','edit',c,o):'')+btn('Supprimer','ask',c,o,'d'):sg(c,o);
 const box=(c,items,tpl,vide,hint)=>state[c]==='wait'?'<div class="empty"><p>Chargement…</p></div>':state[c]==='err'?'<div class="empty"><p>Impossible de charger ces données. Rouvrez la page pour réessayer.</p></div>':items.length?`<div class="list">${items.map(tpl).join('')}</div>`:`<div class="empty">${pic({infos:'agenda',objets:'cadeau',questions:'bulle',rdv:'cafe',referents:'main',commerces:'boutique',reponses:'bulle'}[c]||'plan')}<h3>${vide}</h3><p>${hint}</p></div>`;
 const by=o=>`<small>Par ${mine(o)?'vous':E(o.nom||'un voisin')}</small>`,recent=(a,b)=>(b.cree||0)-(a.cree||0);
 const reps=o=>data.reponses.filter(r=>r.sur===o.id).sort((a,b)=>(a.cree||0)-(b.cree||0));
@@ -475,7 +476,7 @@ const infosWk=()=>{const[a,b]=week(),t=today();return data.infos.filter(i=>i.sta
 const rdvWk=()=>data.rdv.flatMap(r=>dates(r,7,week()[1]).map(d=>({...r,date:d}))).sort((a,b)=>a.date+a.heure<b.date+b.heure?-1:1);
 const per=i=>i.fin&&i.fin!==i.debut?`Du ${F(i.debut)} au ${F(i.fin)}`:'Le '+F(i.debut);
 const info=i=>`<article class="c">${cov(i.titre+' '+i.cat,`<span class="tag">${E(i.cat)}</span>`+(i.statut!=='publié'?`<span class="tag on">${E(i.statut)}</span>`:''))}<h3>${E(i.titre)}</h3><small>${per(i)}</small><p>${E(i.texte)}</p><small>Source : ${/^https:\/\//.test(i.url)?`<a href="${E(i.url)}">${E(i.source)}</a>`:E(i.source)}, vérifié le ${F(i.verif)}</small>${can(i)?`<details class="ger"><summary>Gérer</summary><div class="row">${i.statut==='publié'?btn('Archiver','archive','infos',i):btn('Publier','publish','infos',i,'p')}${own('infos',i)}</div></details>`:`<div class="row">${sg('infos',i)}</div>`}</article>`;
-const reply=(r,o,c)=>`<div class="r"><p>${E(r.texte)}</p><div class="row"><small>${mine(r)?'Vous':E(r.nom)}</small>${r.utile?'<span class="tag on">Réponse utile</span>':''}${r.guide?'<span class="tag">Dans le guide</span>':''}</div><div class="row">${c==='questions'&&can(o)?btn(r.utile?'Retirer « utile »':'Marquer utile','useful','reponses',r):''}${c==='questions'&&r.utile&&mine(r)?btn(r.guide?'Retirer du guide':'Ajouter au guide','guide','reponses',r):''}${can(r)?btn('Supprimer','ask','reponses',r,'d'):sg('reponses',r)}</div></div>`;
+const reply=(r,o,c)=>`<div class="r"><p>${E(r.texte)}</p><div class="row"><small>${mine(r)?'Vous':E(r.nom)}</small>${r.utile?'<span class="tag on">Réponse utile</span>':''}${r.guide?'<span class="tag">Dans le guide</span>':''}</div><div class="row">${c==='questions'&&mine(o)?btn(r.utile?'Retirer « utile »':'Marquer utile','useful','reponses',r):''}${c==='questions'&&r.utile&&mine(r)?btn(r.guide?'Retirer du guide':'Ajouter au guide','guide','reponses',r):''}${can(r)?btn('Supprimer','ask','reponses',r,'d'):sg('reponses',r)}</div></div>`;
 const STEP=o=>o.etat2||'Disponible',old=o=>STEP(o)==='Disponible'&&Date.now()-(o.maj||o.cree)>30*864e5;
 function objet(o){const s=STEP(o),x=old(o),nx=s==='Disponible'?'Marquer réservé':s==='Réservé'?'Marquer remis':s==='Remis'&&pret(o.type)?'Marquer rendu':'';
  return `<article class="c">${cov(o.cat,`<span class="tag on">${E(o.type)}</span><span class="tag">${x?'Expirée':s}</span>`)}<h3>${E(o.titre)}</h3><p>${E(o.texte)}</p><small>${[o.cat,o.etat,pret(o.type)&&o.duree,o.lieu].filter(Boolean).map(E).join(' · ')}</small>${o.cat==='Puériculture'?'<small>Vérifiez vous-même l’état et la conformité.</small>':''}${by(o)}${reps(o).map(r=>reply(r,o,'objets')).join('')}<div class="row">${!mine(o)&&s==='Disponible'&&!x?btn('Je suis intéressé·e','reply','objets',o,'p'):mine(o)&&reps(o).length?btn('Répondre','reply','objets',o):''}${mine(o)?(x?btn('Renouveler 30 jours','renew','objets',o,'p'):nx?btn(nx,'next','objets',o):'')+(s==='Réservé'?btn('Annuler la réservation','free','objets',o):''):''}${own('objets',o)}</div></article>`}
@@ -767,8 +768,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');i
  else if(act==='all'){showAll=!showAll;draw()}
  else if(act==='publish')run(()=>save(c,{...o,statut:'publié'}),'Publié.');
  else if(act==='archive')run(()=>save(c,{...o,statut:'archivé'}),'Archivé.');
- else if(act==='useful')run(()=>save(c,{...o,utile:!o.utile,guide:o.utile?false:!!o.guide}));
- else if(act==='guide')run(()=>save(c,{...o,guide:!o.guide}));
+ else if(act==='useful')run(()=>self.HL_MARQUER(o.id,'utile',!o.utile));
+ else if(act==='guide')run(()=>self.HL_MARQUER(o.id,'guide',!o.guide));
  else if(act==='renew')run(()=>save(c,{...o,maj:Date.now()}),'Annonce renouvelée.');
  else if(act==='free')run(()=>save(c,{...o,etat2:'Disponible',maj:Date.now()}));
  else if(act==='next')run(()=>save(c,{...o,etat2:{Disponible:'Réservé','Réservé':'Remis',Remis:'Rendu'}[STEP(o)]}));
