@@ -514,7 +514,7 @@ const poste=(c,b,h)=>api(c,{method:'POST',body:JSON.stringify(b),headers:{Prefer
 
 // Lecture : toutes les rubriques en un passage, relue régulièrement
 // Avatars : des portraits fournis par le gestionnaire. AV.qui dit qui a choisi lequel
-const AV=self.HL_AV={dessins:{"voisina": "Barbe et sweat bleu marine", "voisinb": "Longs cheveux châtains et pull crème", "voisinc": "Lunettes et tee-shirt kaki", "voisind": "Cheveux gris et chemise en jean", "voisine": "Barbe grise et pull marine", "voisinf": "Cheveux bouclés et pull jaune", "voising": "Cheveux noirs et sweat gris", "voisinh": "Boucles rousses et pull vert", "voisini": "Barbe courte et chemise en jean", "voisinj": "Lunettes de soleil et marinière", "voisink": "Casquette et écharpe", "voisinl": "Lunettes rouges et veste beige", "voisino": "Turban bleu et chemise claire"},qui:{},
+const AV=self.HL_AV={dessins:{"voisina": "Barbe et sweat bleu marine", "voisinb": "Longs cheveux châtains et pull crème", "voisinc": "Lunettes et tee-shirt kaki", "voisind": "Cheveux gris et chemise en jean", "voisine": "Barbe grise et pull marine", "voisinf": "Cheveux bouclés et pull jaune", "voising": "Cheveux noirs et sweat gris", "voisinh": "Boucles rousses et pull vert", "voisini": "Barbe courte et chemise en jean", "voisinj": "Lunettes de soleil et marinière", "voisink": "Casquette et écharpe", "voisinl": "Lunettes rouges et veste beige", "voisino": "Turban bleu et chemise claire", "voisinp": "Lunettes et col roulé noir"},qui:{},
  rond:c=>{const k=String(c||'').split('-')[0];return Object.hasOwn(AV.dessins,k)?`<i class="ini av"><img src="avatars/${k}.webp" alt="" width="192" height="192" decoding="async"></i>`:''}};
 let D={},statut={admin:false,membre:false},ecoutes=[],vue={},enCours=null,encore=false;
 const objet=l=>({...l.v,...(l.par?{par:l.par}:{}),...(l.col==='duos'?{filleul:l.par,parrain:l.autre}:{})});
@@ -577,7 +577,7 @@ const CHOIX=self.HL_CHOIX={gouts:{lecture:'Lecture',musique:'Musique',cine:'Cin�
 let monAv=null;
 const initiale=()=>`<i class="ini" style="--t:#1769aa">${(el('z-nom').value.trim()[0]||'?').toUpperCase().replace(/[<&]/g,'')}</i>`;
 const grille=()=>{const g=el('hc-av-g');if(!g.children.length){const un=(c,nom,html)=>{const b=noeud('button','hc-avb');b.type='button';b.dataset.av=c;b.innerHTML=html;b.setAttribute('aria-label',nom);b.onclick=()=>{monAv=c||null;grille()};g.append(b)};
-  un('','Mes initiales','');for(const[x,t]of Object.entries(AV.dessins))un(x+'-0',t,AV.rond(x))}
+  un('','Mes initiales','');for(const[x,t]of Object.entries(AV.dessins))if(x!=='voisinp'||statut.admin)un(x+'-0',t,AV.rond(x))}
  g.firstChild.innerHTML=initiale();for(const b of g.children)b.setAttribute('aria-pressed',String(b.dataset.av===(monAv||'')));el('hc-av-moi').innerHTML=AV.rond(monAv)||initiale()};
 const compter=d=>{const n=d.querySelectorAll('input:checked').length;d.querySelector('summary small').textContent=n?n+(n>1?' choix':' choix'):'Facultatif'};
 self.HL_PROFIL=f=>{monAv=AV.qui[ses?.id]||null;grille();el('hc-av-d').open=!monAv;for(const d of document.querySelectorAll('#d-voisins [data-choix]')){const k=d.dataset.choix,z=d.querySelector('.chips');d.open=false;z.replaceChildren();
